@@ -95,6 +95,14 @@
           <tbody id="readout"></tbody>
         </table>
       </div>
+
+      <div class="card">
+        <h2>Phase voltages</h2>
+        <table>
+          <thead><tr><th></th><th>|V|</th><th>∠ θ°</th></tr></thead>
+          <tbody id="readoutAbc"></tbody>
+        </table>
+      </div>
     </div>
 
     <div class="card plot-card">
@@ -264,11 +272,28 @@ function buildLegend() {
 }
 
 // ---------- Readout ----------
-const fmtAng = (z) => abs(z) < 1e-6 ? '—' : ((arg(z) * 180 / Math.PI + 360) % 360).toFixed(1);
-function updateReadout({ v012 }) {
-  const rows = [['V<sub>0</sub>', v012[0][0]], ['V<sub>1</sub>', v012[1][0]], ['V<sub>2</sub>', v012[2][0]]];
-  document.getElementById('readout').innerHTML = rows.map(([n, z]) =>
-    `<tr><td>${n}</td><td>${abs(z).toFixed(1)}</td><td>${fmtAng(z)}</td></tr>`).join('');
+const SIG_FIGS = 3;
+// Format to SIG_FIGS significant digits without exponent notation
+// (e.g. 480, 30.0, 1.20, 1230). Floating-point residue near zero shows as 0.
+function fmtSig(x) {
+  if (Math.abs(x) < 1e-6) return '0';
+  const s = x.toPrecision(SIG_FIGS);
+  return s.includes('e') ? String(Number(s)) : s;   // e.g. 999.7 -> "1.00e+3" -> "1000"
+}
+function fmtAng(z) {
+  if (abs(z) < 1e-6) return '—';
+  let deg = (arg(z) * 180 / Math.PI + 360) % 360;
+  if (360 - deg < 1e-6) deg = 0;
+  return fmtSig(deg);
+}
+const tableRows = (rows) => rows.map(([n, z]) =>
+  `<tr><td>${n}</td><td>${fmtSig(abs(z))}</td><td>${fmtAng(z)}</td></tr>`).join('');
+
+function updateReadout({ vabc, v012 }) {
+  document.getElementById('readout').innerHTML = tableRows(
+    [['V<sub>0</sub>', v012[0][0]], ['V<sub>1</sub>', v012[1][0]], ['V<sub>2</sub>', v012[2][0]]]);
+  document.getElementById('readoutAbc').innerHTML = tableRows(
+    ['a', 'b', 'c'].map((p, i) => [`<span style="color:${PHASE_COLORS[i]}">V<sub>${p}</sub></span>`, vabc[i]]));
 }
 
 // ---------- Sweep & animation ----------
