@@ -7,7 +7,7 @@
 <style>
   :root {
     --bg: #fafaf8; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70;
-    --line: #e2e2e0; --accent: #2457c5;
+    --line: #e2e2e0; --accent: #2457c5; --accent-soft: #eef2fb;
     --pa: #1d1d1f; --pb: #c8322b; --pc: #2457c5; --zero: #1f8a4c;
   }
   * { box-sizing: border-box; }
@@ -16,8 +16,20 @@
     font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
   }
   main { max-width: 1100px; margin: 0 auto; padding: 28px 20px 40px; }
-  h1 { font-size: 22px; margin: 0 0 4px; }
-  .sub { color: var(--muted); margin: 0 0 24px; }
+  h1 { font-size: 22px; margin: 0 0 16px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+
+  /* Tabs */
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+  .tab {
+    font: inherit; background: none; border: none; border-bottom: 2px solid transparent;
+    padding: 9px 14px; margin-bottom: -1px; color: var(--muted); cursor: pointer; border-radius: 0;
+  }
+  .tab:hover { color: var(--ink); filter: none; }
+  .tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+  .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  [role="tabpanel"][hidden] { display: none; }
+
   .layout { display: grid; grid-template-columns: 320px 1fr; gap: 24px; align-items: start; }
   @media (max-width: 820px) { .layout { grid-template-columns: 1fr; } }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
@@ -31,7 +43,7 @@
   }
   .phase input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
   .angle-sym { color: var(--muted); font-size: 18px; }
-  .start { color: var(--muted); font-size: 13px; margin: 4px 0 14px; font-variant-numeric: tabular-nums; }
+  .note { color: var(--muted); font-size: 13px; margin: 4px 0 14px; font-variant-numeric: tabular-nums; }
   .err { color: var(--pb); font-size: 13px; min-height: 1em; margin: 0 0 8px; }
   .buttons { display: flex; gap: 8px; }
   button {
@@ -50,72 +62,218 @@
   canvas { width: 100%; aspect-ratio: 1; display: block; }
   .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--muted); padding: 8px 6px 2px; }
   .legend svg { vertical-align: middle; margin-right: 4px; }
+
+  /* Equations */
+  #equations { margin-top: 24px; }
+  .eq-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+  .eq { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; overflow-x: auto; }
+  .eq.active { border-color: var(--accent); background: var(--accent-soft); }
+  .eq h3 { font-size: 13px; font-weight: 600; margin: 0 0 6px; }
+  .eq .used { display: none; color: var(--accent); font-weight: 500; margin-left: 6px; }
+  .eq.active .used { display: inline; }
+  #eqRot { text-transform: none; letter-spacing: 0; }
+
+  /* Phase-rotation selector */
+  .rot { border: none; padding: 0; margin: 6px 0 12px; }
+  .rot legend { font-size: 13px; color: var(--muted); padding: 0; margin-bottom: 6px; }
+  .rot .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .rot .seg label { position: relative; padding: 5px 14px; cursor: pointer; font-size: 14px; }
+  .rot .seg label + label { border-left: 1px solid var(--line); }
+  .rot input { position: absolute; opacity: 0; pointer-events: none; }
+  .rot label:has(input:checked) { background: var(--accent); color: #fff; }
+  .rot label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .rot-hint { display: block; font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .eq mjx-container[display="true"] { margin: 0.4em 0 !important; }
 </style>
+<!-- MathJax renders the MathML equations consistently in every browser
+     (stretchy matrix brackets, bold V and A). -->
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/mml-chtml.js"></script>
 </head>
 <body>
 <main>
   <h1>Symmetrical Components</h1>
-  <p class="sub">Phase voltages sweep linearly from the start set to the final set you enter. At each step, the zero-, positive- and negative-sequence phasors are computed and drawn.</p>
 
-  <div class="layout">
-    <div>
-      <div class="card">
-        <h2>Final phase voltages (RMS, |V| ∠ θ°)</h2>
-        <form id="form" autocomplete="off">
-          <div class="phase"><label style="color:var(--pa)">V<sub>a</sub></label>
-            <input id="ma" type="number" step="any" min="0" value="481" aria-label="Va magnitude">
-            <span class="angle-sym">∠</span>
-            <input id="ta" type="number" step="any" value="30" aria-label="Va angle in degrees"><span>°</span></div>
-          <div class="phase"><label style="color:var(--pb)">V<sub>b</sub></label>
-            <input id="mb" type="number" step="any" min="0" value="190" aria-label="Vb magnitude">
-            <span class="angle-sym">∠</span>
-            <input id="tb" type="number" step="any" value="245" aria-label="Vb angle in degrees"><span>°</span></div>
-          <div class="phase"><label style="color:var(--pc)">V<sub>c</sub></label>
-            <input id="mc" type="number" step="any" min="0" value="120" aria-label="Vc magnitude">
-            <span class="angle-sym">∠</span>
-            <input id="tc" type="number" step="any" value="105" aria-label="Vc angle in degrees"><span>°</span></div>
-          <p class="start">Start: 480∠0°, 480∠240°, 480∠120° (balanced, ABC)</p>
-          <p class="err" id="err"></p>
-          <div class="buttons">
-            <button type="submit" class="primary" id="run">Run</button>
-            <button type="button" id="pause">Pause</button>
+  <div class="tabs" role="tablist" aria-label="Views">
+    <button class="tab" role="tab" id="tab-sweep" aria-controls="sweep" data-panel="sweep">Sweep animation</button>
+    <button class="tab" role="tab" id="tab-abc-to-012" aria-controls="abc-to-012" data-panel="abc-to-012">Phase → Sequence</button>
+    <button class="tab" role="tab" id="tab-012-to-abc" aria-controls="012-to-abc" data-panel="012-to-abc">Sequence → Phase</button>
+  </div>
+
+  <!-- ===== Tab 1: Sweep ===== -->
+  <section role="tabpanel" id="sweep" aria-labelledby="tab-sweep">
+    <p class="sub">Phase voltages sweep linearly from the start set to the final set you enter. At each step, the zero-, positive- and negative-sequence phasors are computed and drawn.</p>
+    <div class="layout">
+      <div>
+        <div class="card">
+          <h2>Final phase voltages (RMS, |V| ∠ θ°)</h2>
+          <form id="sweepForm" autocomplete="off">
+            <div class="phase"><label style="color:var(--pa)">V<sub>a</sub></label>
+              <input type="number" step="any" min="0" value="481" aria-label="Va magnitude">
+              <span class="angle-sym">∠</span>
+              <input type="number" step="any" value="30" aria-label="Va angle in degrees"><span>°</span></div>
+            <div class="phase"><label style="color:var(--pb)">V<sub>b</sub></label>
+              <input type="number" step="any" min="0" value="190" aria-label="Vb magnitude">
+              <span class="angle-sym">∠</span>
+              <input type="number" step="any" value="245" aria-label="Vb angle in degrees"><span>°</span></div>
+            <div class="phase"><label style="color:var(--pc)">V<sub>c</sub></label>
+              <input type="number" step="any" min="0" value="120" aria-label="Vc magnitude">
+              <span class="angle-sym">∠</span>
+              <input type="number" step="any" value="105" aria-label="Vc angle in degrees"><span>°</span></div>
+            <p class="note">Start: 480∠0°, 480∠240°, 480∠120° (balanced, ABC)</p>
+            <p class="err" id="sweepErr"></p>
+            <div class="buttons">
+              <button type="submit" class="primary">Run</button>
+              <button type="button" id="pause">Pause</button>
+            </div>
+          </form>
+          <div class="scrub">
+            <span>Progress</span>
+            <input id="slider" type="range" min="0" max="1000" value="0" aria-label="Sweep progress">
+            <span id="stepLabel">0%</span>
           </div>
-        </form>
-        <div class="scrub">
-          <span>Progress</span>
-          <input id="slider" type="range" min="0" max="1000" value="0">
-          <span id="stepLabel">0%</span>
+        </div>
+
+        <div class="card">
+          <h2>Phase-a sequence components</h2>
+          <table><thead><tr><th></th><th>|V|</th><th>∠ θ°</th></tr></thead>
+            <tbody id="sweep012"></tbody></table>
+        </div>
+
+        <div class="card">
+          <h2>Phase voltages</h2>
+          <table><thead><tr><th></th><th>|V|</th><th>∠ θ°</th></tr></thead>
+            <tbody id="sweepAbc"></tbody></table>
         </div>
       </div>
 
-      <div class="card">
-        <h2>Phase-a sequence components</h2>
-        <table>
-          <thead><tr><th></th><th>|V|</th><th>∠ θ°</th></tr></thead>
-          <tbody id="readout"></tbody>
-        </table>
-      </div>
-
-      <div class="card">
-        <h2>Phase voltages</h2>
-        <table>
-          <thead><tr><th></th><th>|V|</th><th>∠ θ°</th></tr></thead>
-          <tbody id="readoutAbc"></tbody>
-        </table>
+      <div class="card plot-card">
+        <canvas id="sweepPlot" aria-label="Polar phasor diagram"></canvas>
+        <div class="legend"></div>
       </div>
     </div>
+  </section>
 
-    <div class="card plot-card">
-      <canvas id="plot" aria-label="Polar phasor diagram"></canvas>
-      <div class="legend" id="legend"></div>
+  <!-- ===== Tab 2: V_abc -> V_012 ===== -->
+  <section role="tabpanel" id="abc-to-012" aria-labelledby="tab-abc-to-012" hidden>
+    <p class="sub">Enter the phase voltages <b>V</b><sub>abc</sub>. The sequence components <b>V</b><sub>012</sub> = <b>A</b><sup>−1</sup><b>V</b><sub>abc</sub> are calculated and both sets of phasors are plotted.</p>
+    <div class="layout">
+      <div>
+        <div class="card">
+          <h2>Phase voltages V<sub>abc</sub> (|V| ∠ θ°)</h2>
+          <form id="abcForm" autocomplete="off">
+            <div class="phase"><label style="color:var(--pa)">V<sub>a</sub></label>
+              <input type="number" step="any" min="0" value="481" aria-label="Va magnitude">
+              <span class="angle-sym">∠</span>
+              <input type="number" step="any" value="30" aria-label="Va angle in degrees"><span>°</span></div>
+            <div class="phase"><label style="color:var(--pb)">V<sub>b</sub></label>
+              <input type="number" step="any" min="0" value="190" aria-label="Vb magnitude">
+              <span class="angle-sym">∠</span>
+              <input type="number" step="any" value="245" aria-label="Vb angle in degrees"><span>°</span></div>
+            <div class="phase"><label style="color:var(--pc)">V<sub>c</sub></label>
+              <input type="number" step="any" min="0" value="120" aria-label="Vc magnitude">
+              <span class="angle-sym">∠</span>
+              <input type="number" step="any" value="105" aria-label="Vc angle in degrees"><span>°</span></div>
+            <fieldset class="rot">
+              <legend>System phase rotation</legend>
+              <div class="seg">
+                <label><input type="radio" name="rotAbc" value="ABC" checked>ABC</label>
+                <label><input type="radio" name="rotAbc" value="ACB">ACB</label>
+              </div>
+              <span class="rot-hint"></span>
+            </fieldset>
+            <p class="err" id="abcErr"></p>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>Sequence components V<sub>012</sub> (phase a)</h2>
+          <table><thead><tr><th></th><th>|V|</th><th>∠ θ°</th></tr></thead>
+            <tbody id="abcOut"></tbody></table>
+        </div>
+      </div>
+
+      <div class="card plot-card">
+        <canvas id="abcPlot" aria-label="Polar phasor diagram"></canvas>
+        <div class="legend"></div>
+      </div>
     </div>
-  </div>
+  </section>
+
+  <!-- ===== Tab 3: V_012 -> V_abc ===== -->
+  <section role="tabpanel" id="012-to-abc" aria-labelledby="tab-012-to-abc" hidden>
+    <p class="sub">Enter the phase-a sequence components <b>V</b><sub>012</sub>. The phase voltages <b>V</b><sub>abc</sub> = <b>A</b><b>V</b><sub>012</sub> are calculated and both sets of phasors are plotted.</p>
+    <div class="layout">
+      <div>
+        <div class="card">
+          <h2>Sequence components V<sub>012</sub> (|V| ∠ θ°)</h2>
+          <form id="seqForm" autocomplete="off">
+            <div class="phase"><label style="color:var(--zero)">V<sub>a0</sub></label>
+              <input type="number" step="any" min="0" value="20" aria-label="Va0 magnitude">
+              <span class="angle-sym">∠</span>
+              <input type="number" step="any" value="0" aria-label="Va0 angle in degrees"><span>°</span></div>
+            <div class="phase"><label>V<sub>a1</sub></label>
+              <input type="number" step="any" min="0" value="400" aria-label="Va1 magnitude">
+              <span class="angle-sym">∠</span>
+              <input type="number" step="any" value="0" aria-label="Va1 angle in degrees"><span>°</span></div>
+            <div class="phase"><label>V<sub>a2</sub></label>
+              <input type="number" step="any" min="0" value="60" aria-label="Va2 magnitude">
+              <span class="angle-sym">∠</span>
+              <input type="number" step="any" value="30" aria-label="Va2 angle in degrees"><span>°</span></div>
+            <fieldset class="rot">
+              <legend>System phase rotation</legend>
+              <div class="seg">
+                <label><input type="radio" name="rotSeq" value="ABC" checked>ABC</label>
+                <label><input type="radio" name="rotSeq" value="ACB">ACB</label>
+              </div>
+              <span class="rot-hint"></span>
+            </fieldset>
+            <p class="err" id="seqErr"></p>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>Phase voltages V<sub>abc</sub></h2>
+          <table><thead><tr><th></th><th>|V|</th><th>∠ θ°</th></tr></thead>
+            <tbody id="seqOut"></tbody></table>
+        </div>
+      </div>
+
+      <div class="card plot-card">
+        <canvas id="seqPlot" aria-label="Polar phasor diagram"></canvas>
+        <div class="legend"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== Equations (shown on both calculator tabs; matrices filled in by script) ===== -->
+  <section class="card" id="equations" hidden>
+    <h2>Equations <span id="eqRot">(ABC rotation)</span></h2>
+    <div class="eq-grid">
+      <div class="eq" id="eq-A">
+        <h3>1. Transformation matrix A</h3>
+        <div class="eq-math" data-eq="A"></div>
+        <math xmlns="http://www.w3.org/1998/Math/MathML" display="block">
+          <mi>a</mi><mo>=</mo><mn>1</mn><mo>∠</mo><mn>120</mn><mo>°</mo>
+          <mo>=</mo><mo>−</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>+</mo>
+          <mi>j</mi><mfrac><msqrt><mn>3</mn></msqrt><mn>2</mn></mfrac>
+        </math>
+      </div>
+      <div class="eq" id="eq-012-to-abc">
+        <h3>2. Phase voltages from sequence components<span class="used">· used here</span></h3>
+        <div class="eq-math" data-eq="toAbc"></div>
+      </div>
+      <div class="eq" id="eq-abc-to-012">
+        <h3>3. Sequence components from phase voltages<span class="used">· used here</span></h3>
+        <div class="eq-math" data-eq="to012"></div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <script>
 // ---------- Complex arithmetic ----------
 const C = (re, im = 0) => ({ re, im });
-const add = (x, y) => C(x.re + y.re, x.im + y.im);
+const add = (...zs) => zs.reduce((s, z) => C(s.re + z.re, s.im + z.im), C(0));
 const mul = (x, y) => C(x.re * y.re - x.im * y.im, x.re * y.im + x.im * y.re);
 const scale = (x, k) => C(x.re * k, x.im * k);
 const abs = (x) => Math.hypot(x.re, x.im);
@@ -125,32 +283,40 @@ const polar = (mag, deg) => C(mag * Math.cos(deg * Math.PI / 180), mag * Math.si
 const a = polar(1, 120);
 const a2 = mul(a, a);
 
-// ---------- Parameters (mirrors symcomps.py) ----------
-const V_START = [480, 480, 480];
-const THETA_START = [0, 240, 120];
-const DURATION_MS = 15000;   // full sweep (original: 60 steps x 0.25 s)
-const SLIDER_RES = 1000;     // slider positions across the sweep
+// ---------- Transformations ----------
+// The system phase rotation sets which way the positive sequence turns.
+//   ABC: A = [[1,1,1],[1,a^2,a],[1,a,a^2]],  A^-1 = (1/3)[[1,1,1],[1,a,a^2],[1,a^2,a]]
+//   ACB: a and a^2 swap places in both matrices.
+// Each matrix is written as powers of a (0 -> 1, 1 -> a, 2 -> a^2).
+const A_POWERS = {
+  ABC: { A: [[0, 0, 0], [0, 2, 1], [0, 1, 2]], Ainv: [[0, 0, 0], [0, 1, 2], [0, 2, 1]] },
+  ACB: { A: [[0, 0, 0], [0, 1, 2], [0, 2, 1]], Ainv: [[0, 0, 0], [0, 2, 1], [0, 1, 2]] },
+};
+const A_POW_VALUES = [C(1), a, a2];
 
-// ---------- Sequence components ----------
-// A^-1 = (1/3) [[1,1,1],[1,a,a^2],[1,a^2,a]]
-function sequenceComponents(mags, thetas) {
-  const [va, vb, vc] = mags.map((m, i) => polar(m, thetas[i]));
-  const v0 = scale(add(add(va, vb), vc), 1 / 3);
-  const v1 = scale(add(add(va, mul(a, vb)), mul(a2, vc)), 1 / 3);
-  const v2 = scale(add(add(va, mul(a2, vb)), mul(a, vc)), 1 / 3);
+// Multiply a matrix of powers of a by a complex vector.
+const applyPowers = (powers, v) =>
+  powers.map(row => add(...row.map((k, j) => mul(A_POW_VALUES[k], v[j]))));
+
+// V012 = A^-1 Vabc  (phase-a sequence components)
+const abcTo012 = (vabc, rot = 'ABC') =>
+  applyPowers(A_POWERS[rot].Ainv, vabc).map(z => scale(z, 1 / 3));
+
+// Vabc = A V012
+const seqToAbc = (v012, rot = 'ABC') => applyPowers(A_POWERS[rot].A, v012);
+
+// A frame holds Vabc and the sequence phasors for all three phases:
+// v012[k] = [phase a, phase b, phase c] for sequence k.
+// Column k of A gives the b and c phasors of sequence k.
+function makeFrame(vabc, v012a, rot = 'ABC') {
+  const A = A_POWERS[rot].A;
   return {
-    vabc: [va, vb, vc],
-    v012: [
-      [v0, v0, v0],
-      [v1, mul(v1, a2), mul(v1, a)],
-      [v2, mul(v2, a), mul(v2, a2)],
-    ],
+    vabc,
+    v012: v012a.map((v, k) => [0, 1, 2].map(p => mul(A_POW_VALUES[A[p][k]], v))),
   };
 }
 
 // ---------- Plotting ----------
-const canvas = document.getElementById('plot');
-const ctx = canvas.getContext('2d');
 const css = getComputedStyle(document.documentElement);
 const PHASE_COLORS = ['--pa', '--pb', '--pc'].map(v => css.getPropertyValue(v).trim());
 const ZERO_COLOR = css.getPropertyValue('--zero').trim();
@@ -162,116 +328,127 @@ const STYLES = {
   neg: { dash: [9, 4, 2, 4], marker: 'star', width: 1.8 },
 };
 
-let rMax = 480;
-
 function niceMax(v) {
+  v = Math.max(v, 1);
   const step = v <= 100 ? 20 : v <= 500 ? 100 : v <= 1000 ? 200 : Math.pow(10, Math.floor(Math.log10(v)));
   return Math.ceil(v / step) * step;
 }
 
-function resizeCanvas() {
-  const dpr = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth;
-  canvas.width = w * dpr;
-  canvas.height = w * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+// Scale that fits every phasor in a frame.
+function frameMax({ vabc, v012 }) {
+  return niceMax(Math.max(...vabc.map(abs), ...v012.flat().map(abs)));
 }
 
-function geometry() {
-  const w = canvas.clientWidth;
-  const pad = 34;
-  return { cx: w / 2, cy: w / 2, R: w / 2 - pad };
-}
+function makePlot(canvas) {
+  const ctx = canvas.getContext('2d');
+  let rMax = 480;
 
-function drawGrid() {
-  const { cx, cy, R } = geometry();
-  ctx.save();
-  ctx.strokeStyle = '#e4e4e2';
-  ctx.fillStyle = '#8a8a8f';
-  ctx.lineWidth = 1;
-  ctx.font = '11px system-ui, sans-serif';
-
-  const nRings = 4;
-  for (let i = 1; i <= nRings; i++) {
-    const r = R * i / nRings;
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.stroke();
-    ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
-    ctx.fillText(String(Math.round(rMax * i / nRings)), cx + 3, cy - r - 1);
-  }
-  for (let deg = 0; deg < 360; deg += 30) {
-    const t = deg * Math.PI / 180;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + R * Math.cos(t), cy - R * Math.sin(t));
-    ctx.stroke();
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(deg + '°', cx + (R + 17) * Math.cos(t), cy - (R + 17) * Math.sin(t));
-  }
-  ctx.restore();
-}
-
-function drawMarker(x, y, kind, color) {
-  ctx.save();
-  ctx.setLineDash([]);
-  ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.6;
-  const s = 5;
-  ctx.beginPath();
-  if (kind === 'diamond') {
-    ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath();
-    ctx.fill();
-  } else if (kind === 'circle') {
-    ctx.arc(x, y, s - 0.5, 0, 2 * Math.PI); ctx.stroke();
-  } else if (kind === 'plus') {
-    ctx.moveTo(x - s, y); ctx.lineTo(x + s, y); ctx.moveTo(x, y - s); ctx.lineTo(x, y + s); ctx.stroke();
-  } else if (kind === 'star') {
-    for (let i = 0; i < 10; i++) {
-      const r = i % 2 ? s * 0.45 : s * 1.2;
-      const t = -Math.PI / 2 + i * Math.PI / 5;
-      ctx.lineTo(x + r * Math.cos(t), y + r * Math.sin(t));
+  function fitCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth;
+    if (canvas.width !== Math.round(w * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(w * dpr);
     }
-    ctx.closePath(); ctx.fill();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return w;
   }
-  ctx.restore();
+
+  function geometry() {
+    const w = canvas.clientWidth;
+    return { cx: w / 2, cy: w / 2, R: w / 2 - 34 };
+  }
+
+  function drawGrid() {
+    const { cx, cy, R } = geometry();
+    ctx.save();
+    ctx.strokeStyle = '#e4e4e2';
+    ctx.fillStyle = '#8a8a8f';
+    ctx.lineWidth = 1;
+    ctx.font = '11px system-ui, sans-serif';
+    const nRings = 4;
+    for (let i = 1; i <= nRings; i++) {
+      const r = R * i / nRings;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.stroke();
+      ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+      ctx.fillText(String(Math.round(rMax * i / nRings)), cx + 3, cy - r - 1);
+    }
+    for (let deg = 0; deg < 360; deg += 30) {
+      const t = deg * Math.PI / 180;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + R * Math.cos(t), cy - R * Math.sin(t));
+      ctx.stroke();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(deg + '°', cx + (R + 17) * Math.cos(t), cy - (R + 17) * Math.sin(t));
+    }
+    ctx.restore();
+  }
+
+  function drawMarker(x, y, kind, color) {
+    ctx.save();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.6;
+    const s = 5;
+    ctx.beginPath();
+    if (kind === 'diamond') {
+      ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath();
+      ctx.fill();
+    } else if (kind === 'circle') {
+      ctx.arc(x, y, s - 0.5, 0, 2 * Math.PI); ctx.stroke();
+    } else if (kind === 'plus') {
+      ctx.moveTo(x - s, y); ctx.lineTo(x + s, y); ctx.moveTo(x, y - s); ctx.lineTo(x, y + s); ctx.stroke();
+    } else if (kind === 'star') {
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 ? s * 0.45 : s * 1.2;
+        const t = -Math.PI / 2 + i * Math.PI / 5;
+        ctx.lineTo(x + r * Math.cos(t), y + r * Math.sin(t));
+      }
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawPhasor(z, color, style) {
+    const { cx, cy, R } = geometry();
+    const r = R * abs(z) / rMax, t = arg(z);
+    const x = cx + r * Math.cos(t), y = cy - r * Math.sin(t);
+    ctx.save();
+    ctx.strokeStyle = color; ctx.lineWidth = style.width; ctx.setLineDash(style.dash);
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.stroke();
+    ctx.restore();
+    drawMarker(x, y, style.marker, color);
+  }
+
+  function draw({ vabc, v012 }, scaleMax) {
+    rMax = scaleMax;
+    const w = fitCanvas();
+    if (!w) return;   // hidden tab
+    ctx.clearRect(0, 0, w, w);
+    drawGrid();
+    vabc.forEach((z, i) => drawPhasor(z, PHASE_COLORS[i], STYLES.abc));
+    drawPhasor(v012[0][0], ZERO_COLOR, STYLES.zero);   // b, c identical
+    v012[1].forEach((z, i) => drawPhasor(z, PHASE_COLORS[i], STYLES.pos));
+    v012[2].forEach((z, i) => drawPhasor(z, PHASE_COLORS[i], STYLES.neg));
+  }
+
+  return { draw };
 }
 
-function drawPhasor(z, color, style, roundAngle) {
-  const { cx, cy, R } = geometry();
-  const mag = abs(z);
-  // Round components before taking the angle (as the original did) so
-  // near-zero phasors don't produce noisy angles.
-  const t = roundAngle ? arg(C(Math.round(z.re), Math.round(z.im))) : arg(z);
-  const r = R * mag / rMax;
-  const x = cx + r * Math.cos(t), y = cy - r * Math.sin(t);
-  ctx.save();
-  ctx.strokeStyle = color; ctx.lineWidth = style.width; ctx.setLineDash(style.dash);
-  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x, y); ctx.stroke();
-  ctx.restore();
-  drawMarker(x, y, style.marker, color);
-}
-
-function drawFrame({ vabc, v012 }) {
-  const w = canvas.clientWidth;
-  ctx.clearRect(0, 0, w, w);
-  drawGrid();
-  vabc.forEach((z, i) => drawPhasor(z, PHASE_COLORS[i], STYLES.abc, false));
-  drawPhasor(v012[0][0], ZERO_COLOR, STYLES.zero, true);   // b, c identical
-  v012[1].forEach((z, i) => drawPhasor(z, PHASE_COLORS[i], STYLES.pos, true));
-  v012[2].forEach((z, i) => drawPhasor(z, PHASE_COLORS[i], STYLES.neg, true));
-}
-
-function buildLegend() {
+function legendHTML() {
   const items = [
     ['Va, Vb, Vc', STYLES.abc, PHASE_COLORS[0]],
     ['V0 (zero)', STYLES.zero, ZERO_COLOR],
     ['V1 (positive)', STYLES.pos, PHASE_COLORS[0]],
     ['V2 (negative)', STYLES.neg, PHASE_COLORS[0]],
   ];
-  document.getElementById('legend').innerHTML = items.map(([label, s, c]) =>
+  return items.map(([label, s, c]) =>
     `<span><svg width="30" height="10"><line x1="1" y1="5" x2="29" y2="5" stroke="${c}" stroke-width="${s.width}" stroke-dasharray="${s.dash.join(' ')}"/></svg>${label}</span>`
   ).join('') + '<span>Colour = phase: <b style="color:' + PHASE_COLORS[0] + '">a</b> <b style="color:' + PHASE_COLORS[1] + '">b</b> <b style="color:' + PHASE_COLORS[2] + '">c</b></span>';
 }
+document.querySelectorAll('.legend').forEach(el => { el.innerHTML = legendHTML(); });
 
-// ---------- Readout ----------
+// ---------- Readouts ----------
 const SIG_FIGS = 3;
 // Format to SIG_FIGS significant digits without exponent notation
 // (e.g. 480, 30.0, 1.20, 1230). Floating-point residue near zero shows as 0.
@@ -289,89 +466,225 @@ function fmtAng(z) {
 const tableRows = (rows) => rows.map(([n, z]) =>
   `<tr><td>${n}</td><td>${fmtSig(abs(z))}</td><td>${fmtAng(z)}</td></tr>`).join('');
 
-function updateReadout({ vabc, v012 }) {
-  document.getElementById('readout').innerHTML = tableRows(
-    [['V<sub>0</sub>', v012[0][0]], ['V<sub>1</sub>', v012[1][0]], ['V<sub>2</sub>', v012[2][0]]]);
-  document.getElementById('readoutAbc').innerHTML = tableRows(
-    ['a', 'b', 'c'].map((p, i) => [`<span style="color:${PHASE_COLORS[i]}">V<sub>${p}</sub></span>`, vabc[i]]));
-}
+const abcRows = (vabc) => tableRows(
+  ['a', 'b', 'c'].map((p, i) => [`<span style="color:${PHASE_COLORS[i]}">V<sub>${p}</sub></span>`, vabc[i]]));
+const seqRows = ([v0, v1, v2]) => tableRows(
+  [[`<span style="color:${ZERO_COLOR}">V<sub>a0</sub></span>`, v0], ['V<sub>a1</sub>', v1], ['V<sub>a2</sub>', v2]]);
 
-// ---------- Sweep & animation ----------
-let stopVals = null;   // final values entered by the user
-let progress = 0;      // 0 = start set, 1 = final set
-let rafId = null;
-let playStart = 0;     // performance.now() at progress 0 for the current run
-
-const slider = document.getElementById('slider');
-const stepLabel = document.getElementById('stepLabel');
-const errEl = document.getElementById('err');
-
-function readStop() {
-  const ids = [['ma', 'ta'], ['mb', 'tb'], ['mc', 'tc']];
+// Read three |V| ∠ θ° rows from a form. Returns {mags, thetas} or null if invalid.
+function readPolar(form) {
   const mags = [], thetas = [];
-  for (const [m, t] of ids) {
-    const mv = parseFloat(document.getElementById(m).value);
-    const tv = parseFloat(document.getElementById(t).value);
+  for (const row of form.querySelectorAll('.phase')) {
+    const [m, t] = row.querySelectorAll('input');
+    const mv = parseFloat(m.value), tv = parseFloat(t.value);
     if (!Number.isFinite(mv) || mv < 0 || !Number.isFinite(tv)) return null;
     mags.push(mv); thetas.push(tv);
   }
   return { mags, thetas };
 }
+const INVALID_MSG = 'Enter a non-negative magnitude and an angle for each row.';
 
-function frameAt(p) {
-  const lerp = (s, e) => s + (e - s) * p;
-  const mags = V_START.map((s, i) => lerp(s, stopVals.mags[i]));
-  const thetas = THETA_START.map((s, i) => lerp(s, stopVals.thetas[i]));
-  return sequenceComponents(mags, thetas);
+// ---------- Tab 1: Sweep ----------
+const sweep = (() => {
+  const V_START = [480, 480, 480];
+  const THETA_START = [0, 240, 120];
+  const DURATION_MS = 15000;   // full sweep (original: 60 steps x 0.25 s)
+  const SLIDER_RES = 1000;     // slider positions across the sweep
+
+  const form = document.getElementById('sweepForm');
+  const plot = makePlot(document.getElementById('sweepPlot'));
+  const slider = document.getElementById('slider');
+  const stepLabel = document.getElementById('stepLabel');
+  const errEl = document.getElementById('sweepErr');
+
+  let stopVals = null;   // final values entered by the user
+  let rMax = 480;
+  let progress = 0;      // 0 = start set, 1 = final set
+  let rafId = null;
+  let playStart = 0;     // performance.now() at progress 0 for the current run
+
+  function frameAt(p) {
+    const lerp = (s, e) => s + (e - s) * p;
+    const vabc = V_START.map((s, i) => polar(lerp(s, stopVals.mags[i]), lerp(THETA_START[i], stopVals.thetas[i])));
+    return makeFrame(vabc, abcTo012(vabc));
+  }
+
+  function show(p) {
+    progress = Math.min(1, Math.max(0, p));
+    slider.value = Math.round(progress * SLIDER_RES);
+    stepLabel.textContent = `${Math.round(progress * 100)}%`;
+    const f = frameAt(progress);
+    plot.draw(f, rMax);
+    document.getElementById('sweep012').innerHTML = seqRows(f.v012.map(row => row[0]));
+    document.getElementById('sweepAbc').innerHTML = abcRows(f.vabc);
+  }
+
+  function stop() { if (rafId !== null) cancelAnimationFrame(rafId); rafId = null; }
+
+  function tick(now) {
+    const p = (now - playStart) / DURATION_MS;
+    show(p);
+    rafId = p < 1 ? requestAnimationFrame(tick) : null;
+  }
+
+  function play(fromStart) {
+    stop();
+    if (fromStart || progress >= 1) progress = 0;
+    playStart = performance.now() - progress * DURATION_MS;   // resume from current position
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function rebuild() {
+    const s = readPolar(form);
+    if (!s) { errEl.textContent = INVALID_MSG; return false; }
+    errEl.textContent = '';
+    stopVals = s;
+    rMax = niceMax(Math.max(480, ...V_START, ...s.mags));
+    return true;
+  }
+
+  form.addEventListener('submit', (e) => { e.preventDefault(); if (rebuild()) play(true); });
+  document.getElementById('pause').addEventListener('click', () => {
+    if (rafId !== null) stop(); else if (stopVals) play(false);
+  });
+  slider.addEventListener('input', () => { stop(); show(+slider.value / SLIDER_RES); });
+
+  rebuild();
+  return { redraw: () => { if (stopVals) show(progress); }, stop };
+})();
+
+// ---------- Equations (MathML for the selected rotation) ----------
+const MML_NS = 'http://www.w3.org/1998/Math/MathML';
+const aPowML = k => ['<mn>1</mn>', '<mi>a</mi>', '<msup><mi>a</mi><mn>2</mn></msup>'][k];
+const bracketML = rows => `<mrow><mo>[</mo><mtable>${
+  rows.map(r => `<mtr>${r.map(c => `<mtd>${c}</mtd>`).join('')}</mtr>`).join('')}</mtable><mo>]</mo></mrow>`;
+const matrixML = powers => bracketML(powers.map(r => r.map(aPowML)));
+const vectorML = items => bracketML(items.map(i => [i]));
+const subML = (base, s) => `<msub><mi>${base}</mi><mrow>${s}</mrow></msub>`;
+const boldSubML = s => `<msub><mi mathvariant="bold">V</mi>${s}</msub>`;
+const mathML = body => `<math xmlns="${MML_NS}" display="block">${body}</math>`;
+
+function equationsML(rot) {
+  const { A, Ainv } = A_POWERS[rot];
+  const V012 = boldSubML('<mn>012</mn>');
+  const Vabc = boldSubML('<mrow><mi>a</mi><mi>b</mi><mi>c</mi></mrow>');
+  return {
+    A: mathML(`<mi>A</mi><mo>=</mo>${matrixML(A)}`),
+    toAbc: mathML(`${Vabc}<mo>=</mo><mi mathvariant="bold">A</mi>${V012}<mo>=</mo>${matrixML(A)}${
+      vectorML(['<mi>a</mi><mn>0</mn>', '<mi>a</mi><mn>1</mn>', '<mi>a</mi><mn>2</mn>'].map(s => subML('V', s)))}`),
+    to012: mathML(`${V012}<mo>=</mo><msup><mi mathvariant="bold">A</mi><mrow><mo>−</mo><mn>1</mn></mrow></msup>${Vabc}<mo>=</mo>` +
+      `<mfrac><mn>1</mn><mn>3</mn></mfrac>${matrixML(Ainv)}${vectorML(['a', 'b', 'c'].map(p => subML('V', `<mi>${p}</mi>`)))}`),
+  };
 }
 
-function show(p) {
-  progress = Math.min(1, Math.max(0, p));
-  slider.value = Math.round(progress * SLIDER_RES);
-  stepLabel.textContent = `${Math.round(progress * 100)}%`;
-  const f = frameAt(progress);
-  drawFrame(f);
-  updateReadout(f);
+function renderEquations(rot) {
+  const ml = equationsML(rot);
+  const els = [...document.querySelectorAll('.eq-math')];
+  els.forEach(el => { el.innerHTML = ml[el.dataset.eq]; });
+  document.getElementById('eqRot').textContent = `(${rot} rotation)`;
+  // Before MathJax has started it typesets the whole page itself; afterwards re-typeset what changed.
+  if (window.MathJax && MathJax.typesetPromise) {
+    MathJax.typesetClear(els);
+    MathJax.typesetPromise(els);
+  }
 }
 
-function stop() { if (rafId !== null) cancelAnimationFrame(rafId); rafId = null; }
+// ---------- Tabs 2 & 3: calculators ----------
+let rotation = 'ABC';
+const ROT_HINTS = {
+  ABC: 'Positive sequence: V<sub>b</sub> lags V<sub>a</sub> by 120° (e.g. 0°, 240°, 120°)',
+  ACB: 'Positive sequence: V<sub>b</sub> leads V<sub>a</sub> by 120° (e.g. 0°, 120°, 240°)',
+};
 
-function tick(now) {
-  const p = (now - playStart) / DURATION_MS;
-  show(p);
-  rafId = p < 1 ? requestAnimationFrame(tick) : null;
+function makeCalculator({ formId, plotId, errId, outId, compute, outRows }) {
+  const form = document.getElementById(formId);
+  const plot = makePlot(document.getElementById(plotId));
+  const errEl = document.getElementById(errId);
+  const out = document.getElementById(outId);
+  let frame = null;
+
+  function update() {
+    const s = readPolar(form);
+    if (!s) { errEl.textContent = INVALID_MSG; return; }
+    errEl.textContent = '';
+    const input = s.mags.map((m, i) => polar(m, s.thetas[i]));
+    const { frame: f, result } = compute(input);
+    frame = f;
+    out.innerHTML = outRows(result);
+    plot.draw(frame, frameMax(frame));
+  }
+
+  form.addEventListener('input', (e) => { if (e.target.type !== 'radio') update(); });
+  form.addEventListener('submit', (e) => e.preventDefault());
+  update();
+  return { update, redraw: () => { if (frame) plot.draw(frame, frameMax(frame)); } };
 }
 
-function play(fromStart) {
-  stop();
-  if (fromStart || progress >= 1) progress = 0;
-  playStart = performance.now() - progress * DURATION_MS;   // resume from current position
-  rafId = requestAnimationFrame(tick);
-}
-
-function rebuild() {
-  const s = readStop();
-  if (!s) { errEl.textContent = 'Enter a non-negative magnitude and an angle for each phase.'; return false; }
-  errEl.textContent = '';
-  stopVals = s;
-  rMax = niceMax(Math.max(480, ...V_START, ...s.mags));
-  return true;
-}
-
-document.getElementById('form').addEventListener('submit', (e) => {
-  e.preventDefault();
-  if (rebuild()) play(true);
+const abcCalc = makeCalculator({
+  formId: 'abcForm', plotId: 'abcPlot', errId: 'abcErr', outId: 'abcOut',
+  compute: (vabc) => {
+    const v012 = abcTo012(vabc, rotation);
+    return { frame: makeFrame(vabc, v012, rotation), result: v012 };
+  },
+  outRows: seqRows,
 });
-document.getElementById('pause').addEventListener('click', () => {
-  if (rafId !== null) stop(); else if (stopVals) play(false);
-});
-slider.addEventListener('input', () => { stop(); show(+slider.value / SLIDER_RES); });
-window.addEventListener('resize', () => { resizeCanvas(); if (stopVals) show(progress); });
 
-resizeCanvas();
-buildLegend();
-rebuild();
-show(0);
+const seqCalc = makeCalculator({
+  formId: 'seqForm', plotId: 'seqPlot', errId: 'seqErr', outId: 'seqOut',
+  compute: (v012) => {
+    const vabc = seqToAbc(v012, rotation);
+    return { frame: makeFrame(vabc, v012, rotation), result: vabc };
+  },
+  outRows: abcRows,
+});
+
+// One rotation setting shared by both calculator tabs.
+function setRotation(rot) {
+  rotation = rot;
+  document.querySelectorAll('.rot input').forEach(r => { r.checked = r.value === rot; });
+  document.querySelectorAll('.rot-hint').forEach(h => { h.innerHTML = ROT_HINTS[rot]; });
+  renderEquations(rot);
+  abcCalc.update();
+  seqCalc.update();
+}
+document.querySelectorAll('.rot input').forEach(r =>
+  r.addEventListener('change', () => { if (r.checked) setRotation(r.value); }));
+setRotation('ABC');
+
+// ---------- Tab switching ----------
+const VIEWS = { 'sweep': sweep, 'abc-to-012': abcCalc, '012-to-abc': seqCalc };
+const equations = document.getElementById('equations');
+let activeView = 'sweep';
+
+function selectTab(name) {
+  if (!(name in VIEWS)) name = 'sweep';
+  activeView = name;
+  document.querySelectorAll('[role="tab"]').forEach(tab => {
+    const on = tab.dataset.panel === name;
+    tab.setAttribute('aria-selected', on);
+    tab.tabIndex = on ? 0 : -1;
+  });
+  Object.keys(VIEWS).forEach(id => { document.getElementById(id).hidden = id !== name; });
+  if (name !== 'sweep') sweep.stop();
+  equations.hidden = name === 'sweep';
+  document.getElementById('eq-abc-to-012').classList.toggle('active', name === 'abc-to-012');
+  document.getElementById('eq-012-to-abc').classList.toggle('active', name === '012-to-abc');
+  VIEWS[name].redraw();   // canvas has a size only once visible
+}
+
+document.querySelectorAll('[role="tab"]').forEach(tab => {
+  tab.addEventListener('click', () => { history.replaceState(null, '', '#' + tab.dataset.panel); selectTab(tab.dataset.panel); });
+  tab.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    const tabs = [...document.querySelectorAll('[role="tab"]')];
+    const next = tabs[(tabs.indexOf(tab) + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+    next.focus(); next.click();
+  });
+});
+window.addEventListener('hashchange', () => selectTab(location.hash.slice(1)));
+window.addEventListener('resize', () => VIEWS[activeView].redraw());
+
+selectTab(location.hash.slice(1));
 </script>
 </body>
 </html>
